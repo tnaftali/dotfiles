@@ -25,6 +25,12 @@ enable-normalization-opposite-orientation-for-nested-containers = false
 # Mouse follows focus when focused monitor changes
 on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 
+# Start the swipe agent. macOS can skip its LaunchAgent at login (seen after sfltool resetbtm).
+# bootstrap fails harmlessly if already loaded; kickstart without -k leaves a running agent alone.
+after-startup-command = [
+  'exec-and-forget launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.acsandmann.swipe.plist 2>/dev/null; launchctl kickstart gui/$UID/com.acsandmann.swipe'
+]
+
 # after-startup-command = [
 #   'exec-and-forget borders active_color=0xff5de4e7 inactive_color=0xff494d64 width=10.0'
 # ]
