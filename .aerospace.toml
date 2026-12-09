@@ -25,6 +25,11 @@ enable-normalization-opposite-orientation-for-nested-containers = false
 # Mouse follows focus when focused monitor changes
 on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 
+# Keep the swipe agent running while AeroSpace runs. macOS can skip its LaunchAgent at login
+# (seen after sfltool resetbtm), and a bootout leaves nothing to restart it.
+after-startup-command = ['exec-and-forget ~/dotfiles/scripts/aerospace-swipe-ensure']
+exec-on-workspace-change = ['/bin/sh', '-c', '~/dotfiles/scripts/aerospace-swipe-ensure']
+
 # after-startup-command = [
 #   'exec-and-forget borders active_color=0xff5de4e7 inactive_color=0xff494d64 width=10.0'
 # ]
@@ -38,8 +43,7 @@ on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 # ==============================================================================
 # 2. APPLICATION RULES (ON-WINDOW-DETECTED CALLBACKS)
 #
-# These rules apply the 'layout floating' command when specific applications
-# are detected, ensuring they do not tile automatically.
+# Every new window floats. Some apps are also pinned to a workspace.
 #
 # Fires once per *newly detected* window only — never on focus, reveal, or
 # manual moves. So a window you move by hand afterwards stays where you put it.
@@ -54,36 +58,16 @@ on-window-detected = [
     # Applied once, when the window is first detected. Move a window by hand
     # afterwards and it stays put; a *second* window of the same app still
     # lands here, and 'reload-config' re-applies these to all open windows.
-    { if = { app-id = 'com.brave.Browser.origin' },       run = 'move-node-to-workspace 1' },
-    { if = { app-id = 'com.mitchellh.ghostty' },          run = 'move-node-to-workspace 2' },
-    { if = { app-id = 'com.spotify.client' },             run = 'move-node-to-workspace 3' },
-    { if = { app-id = 'org.jkiss.dbeaver.core.product' }, run = 'move-node-to-workspace 4' },
+    # These windows float too (see the catch-all below).
+    { if = { app-id = 'com.brave.Browser.origin' },       run = ['layout floating', 'move-node-to-workspace 1'] },
+    { if = { app-id = 'com.mitchellh.ghostty' },          run = ['layout floating', 'move-node-to-workspace 2'] },
+    { if = { app-id = 'com.spotify.client' },             run = ['layout floating', 'move-node-to-workspace 3'] },
+    { if = { app-id = 'org.jkiss.dbeaver.core.product' }, run = ['layout floating', 'move-node-to-workspace 4'] },
 
-    # --- Force-float utility windows ------------------------------------------
-    { if = { app-id = 'com.apple.finder' },            run = 'layout floating' },
-    { if = { app-id = 'com.apple.systempreferences' }, run = 'layout floating' },
-    { if = { app-id = 'net.whatsapp.WhatsApp' },       run = 'layout floating' },
-    { if = { app-id = 'cc.ffitch.shottr' },            run = 'layout floating' },
-    { if = { app-id = 'ru.keepcoder.Telegram' },       run = 'layout floating' },
-    { if = { app-id = 'com.apple.iCal' },              run = 'layout floating' },
-    # Google Calendar Brave PWA
-    { if = { app-id = 'com.brave.Browser.origin.app.kjbdgfilnfhdoflbpgamdcdgpehopbep' }, run = 'layout floating' },
-    # Tasks Brave PWA (tnaftali.github.io/tasks)
-    { if = { app-id = 'com.brave.Browser.origin.app.mbgacilholnahmaaiffcjcdgdndegnbo' }, run = 'layout floating' },
-    { if = { app-id = 'com.amazon.Lassen' },           run = 'layout floating' },
-    { if = { app-id = 'com.granola.app' },             run = 'layout floating' },
-    { if = { app-id = 'com.apple.ActivityMonitor' },   run = 'layout floating' },
-    { if = { app-id = 'net.freemacsoft.AppCleaner' },  run = 'layout floating' },
-    { if = { app-id = 'com.1password.1password' },     run = 'layout floating' },
-    { if = { app-id = 'com.apple.MobileSMS' },         run = 'layout floating' },
-    { if = { app-id = 'app.soulver.mac' },             run = 'layout floating' },
-    { if = { app-id = 'com.max-langer.Latest' },       run = 'layout floating' },
-    { if = { app-id = 'com.bitwarden.desktop' },       run = 'layout floating' },
-    { if = { app-id = 'com.apple.Preview' },           run = 'layout floating' },
-    { if = { app-id = 'ch.sudo.cyberduck' },           run = 'layout floating' },
-    { if = { app-id = 'io.ente.auth.mac' },            run = 'layout floating' },
-    { if = { app-id = 'com.stonerl.Thaw' },            run = 'layout floating' },
-    { if = { app-id = 'com.getupnote.desktop' },       run = 'layout floating' },
+    # --- Everything floats by default -----------------------------------------
+    # AeroSpace is used for workspaces, not tiling. Tile a window by hand with
+    # alt-shift-space ('layout floating tiling') or go fullscreen with alt-shift-enter.
+    { if = 'true', run = 'layout floating' },
 ]
 
 # ==============================================================================

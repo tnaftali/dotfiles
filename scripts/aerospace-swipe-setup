@@ -1,0 +1,72 @@
+#!/bin/sh
+# Install the AeroSpace 3-finger workspace swipe (acsandmann/aerospace-swipe) on macOS,
+# with our patch, config and launch agent, and free the 3-finger swipe from macOS.
+# Safe to run again. See SETUP.md section 4c. After the first run, grant Accessibility.
+set -eu
+
+DOTFILES=$(cd "$(dirname "$0")/.." && pwd)
+SRC="$HOME/.local/share/aerospace-swipe"
+PIN=7e06fe4 # patch is made against this commit
+PLIST="$HOME/Library/LaunchAgents/com.acsandmann.swipe.plist"
+APP="$SRC/AerospaceSwipe.app"
+
+[ "$(uname -s)" = Darwin ] || { echo "macOS only"; exit 1; }
+
+# The swipe talks to AeroSpace over its socket with the binary protocol. That needs AeroSpace 0.21+.
+v=$(aerospace --version 2>/dev/null | head -n 1 | sed -n 's/.*version: \([0-9]*\)\.\([0-9]*\).*/\1 \2/p')
+set -- $v
+if [ $# -ne 2 ] || [ "$1" -eq 0 -a "$2" -lt 21 ]; then
+  echo "Need AeroSpace 0.21 or later. Install: brew install --cask nikitabobko/tap/aerospace"
+  exit 1
+fi
+
+# 1. Source at the pinned commit, with our patch
+[ -d "$SRC/.git" ] || git clone https://github.com/acsandmann/aerospace-swipe.git "$SRC"
+cd "$SRC"
+if git apply -R --check "$DOTFILES/aerospace-swipe/main.m.patch" 2>/dev/null; then
+  echo "patch already applied"
+else
+  git checkout -q "$PIN"
+  git apply "$DOTFILES/aerospace-swipe/main.m.patch"
+fi
+
+# 2. Build. Make skips the compile if nothing changed, so the Accessibility grant stays valid.
+# The default SDK can be newer than the Command Line Tools compiler; then try older SDKs.
+if ! make all bundle >/dev/null 2>&1; then
+  ok=
+  for sdk in $(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX[0-9]*.*.sdk 2>/dev/null | sort -rV); do
+    if SDKROOT="$sdk" make all bundle >/dev/null 2>&1; then ok=1; echo "built with $sdk"; break; fi
+  done
+  [ -n "$ok" ] || { echo "build failed; run 'make all bundle' in $SRC to see why"; exit 1; }
+fi
+
+# 3. Config (do not replace one that exists)
+mkdir -p "$HOME/.config/aerospace-swipe"
+cfg="$HOME/.config/aerospace-swipe/config.json"
+if [ -e "$cfg" ]; then
+  cmp -s "$cfg" "$DOTFILES/aerospace-swipe/config.json" || echo "WARN: $cfg differs from the repo copy; left as is"
+else
+  cp "$DOTFILES/aerospace-swipe/config.json" "$cfg"
+fi
+
+# 4. Launch agent from the upstream template: RunAtLoad, KeepAlive (restart on exit),
+# and a PATH that lets its CLI fallback find `aerospace`.
+make install_plist >/dev/null
+launchctl bootout "gui/$(id -u)/com.acsandmann.swipe" 2>/dev/null && sleep 1 || true
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
+
+# 5. Turn off the macOS 3-finger swipe between full-screen apps, so it does not fight the
+# AeroSpace swipe. The 4-finger system swipe stays on.
+for d in com.apple.AppleMultitouchTrackpad com.apple.driver.AppleBluetoothMultitouch.trackpad; do
+  defaults write "$d" TrackpadThreeFingerHorizSwipeGesture -int 0
+done
+defaults -currentHost write NSGlobalDomain com.apple.trackpad.threeFingerHorizSwipeGesture -int 0
+killall Dock 2>/dev/null || true
+
+cat <<MSG
+done.
+First install, or the binary was rebuilt? Then grant Accessibility (an ad-hoc signed
+binary loses its grant on each rebuild; clear the old one: tccutil reset Accessibility com.example.swipe):
+  System Settings > Privacy & Security > Accessibility: add and enable $APP
+  then: launchctl kickstart -k gui/$(id -u)/com.acsandmann.swipe
+MSG

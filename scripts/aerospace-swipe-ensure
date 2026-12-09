@@ -1,0 +1,8 @@
+#!/bin/sh
+# Start the AeroSpace swipe agent if it is not running.
+# AeroSpace calls this at startup and on each workspace change.
+pgrep -qf 'AerospaceSwipe.app/Contents/MacOS' && exit 0
+plist="$HOME/Library/LaunchAgents/com.acsandmann.swipe.plist"
+# bootstrap fails harmlessly if the agent is already loaded.
+launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null
+launchctl kickstart "gui/$(id -u)/com.acsandmann.swipe"

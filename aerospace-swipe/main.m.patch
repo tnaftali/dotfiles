@@ -1,0 +1,43 @@
+diff --git a/src/main.m b/src/main.m
+index fae40b9..bfa923b 100644
+--- a/src/main.m
++++ b/src/main.m
+@@ -255,9 +255,9 @@ static CGEventRef key_handler(__unused CGEventTapProxy proxy, CGEventType type,
+ 	struct event_tap* event_tap_ref = (struct event_tap*)ref;
+ 
+ 	if (!AXIsProcessTrusted()) {
+-		NSLog(@"Accessibility permission lost, disabling tap.");
+-		event_tap_end(event_tap_ref);
+-		return event;
++		// Exit so launchd (KeepAlive) restarts us; a disabled tap never recovers.
++		NSLog(@"Accessibility permission lost, exiting for restart.");
++		exit(1);
+ 	}
+ 
+ 	if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+@@ -325,7 +325,7 @@ void waitForAccessibilityAndRestart(void)
+ 
+ int main(int argc, const char* argv[])
+ {
+-	signal(SIGCHLD, SIG_IGN);
++	// No SIGCHLD ignore: it makes pclose() fail with ECHILD and breaks the CLI fallback.
+ 	signal(SIGPIPE, SIG_IGN);
+ 
+ 	acquire_lockfile();
+@@ -373,6 +373,16 @@ int main(int argc, const char* argv[])
+ 
+ 		event_tap_begin(&g_event_tap, key_handler);
+ 
++		// The tap can go dead across sleep. Exit on wake so launchd (KeepAlive) restarts us.
++		[[[NSWorkspace sharedWorkspace] notificationCenter]
++			addObserverForName:NSWorkspaceDidWakeNotification
++						object:nil
++						 queue:[NSOperationQueue mainQueue]
++					usingBlock:^(__unused NSNotification* note) {
++						NSLog(@"System woke, exiting for restart.");
++						exit(0);
++					}];
++
+ 		return NSApplicationMain(argc, argv);
+ 	}
+ }

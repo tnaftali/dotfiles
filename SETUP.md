@@ -86,6 +86,34 @@ require("hypr.aerospace")
 - `hypr/aerospace.lua` is the exception: it is linked (section 4), not copied.
 - `scripts/solaar-keep-diverted` (started from `~/.config/hypr/autostart.lua`) re-applies the MX Master gesture-button diversion every 2 minutes.
 
+## 4c. AeroSpace and trackpad swipe (`Darwin` only)
+
+AeroSpace is used for its workspaces, not for tiling. Every new window floats (`.aerospace.toml`); `alt-shift-space` tiles one, `alt-shift-enter` makes one fullscreen. A 3-finger trackpad swipe switches workspaces ([acsandmann/aerospace-swipe](https://github.com/acsandmann/aerospace-swipe), patched).
+
+1. Install AeroSpace 0.21 or later: `brew install --cask nikitabobko/tap/aerospace`. If brew refuses the untrusted tap, run `brew trust nikitabobko/tap` first. Older AeroSpace speaks an older socket protocol and the swipe fails.
+2. `.aerospace.toml` calls scripts at `~/dotfiles/scripts/`. If `DOTFILES` is not `~/dotfiles` and `~/dotfiles` is absent, run `ln -s "$DOTFILES" ~/dotfiles`.
+3. Run `$DOTFILES/scripts/aerospace-swipe-setup`. It is safe to run again. It:
+   - clones the swipe to `~/.local/share/aerospace-swipe`, checks out the pinned commit and applies `aerospace-swipe/main.m.patch`;
+   - builds it (it tries older SDKs if the default SDK does not match the Command Line Tools);
+   - copies `aerospace-swipe/config.json` to `~/.config/aerospace-swipe/` if absent (3 fingers, natural, skip empty workspaces, `swipe_tolerance: 1`);
+   - installs and loads the launch agent `com.acsandmann.swipe` (RunAtLoad, KeepAlive);
+   - turns off the macOS 3-finger swipe between full-screen apps (`TrackpadThreeFingerHorizSwipeGesture = 0`, both trackpad domains, and `-currentHost com.apple.trackpad.threeFingerHorizSwipeGesture = 0`). The 4-finger system swipe stays on.
+4. Ask the user to grant Accessibility. You cannot do this step. System Settings → Privacy & Security → Accessibility: enable `AeroSpace` and `~/.local/share/aerospace-swipe/AerospaceSwipe.app`. Then run `launchctl kickstart -k gui/$(id -u)/com.acsandmann.swipe`. The kickstart matters: after a grant, the app relaunches itself outside launchd, and then KeepAlive does not cover it.
+5. Start AeroSpace: `open -a AeroSpace`. `start-at-login` in the config handles later logins.
+6. The trackpad change can need a logout. Check System Settings → Trackpad → More Gestures: "Swipe between full-screen applications" must not use three fingers.
+
+What keeps the swipe alive:
+
+| Failure | Fix |
+|---|---|
+| The process exits or crashes | launchd KeepAlive restarts it |
+| The Mac wakes from sleep (the event tap can die) | patch: the app exits on wake, KeepAlive restarts it |
+| Accessibility is lost | patch: the app exits instead of keeping a dead tap |
+| The agent is unloaded, or macOS skips it at login | `.aerospace.toml` runs `scripts/aerospace-swipe-ensure` at AeroSpace startup and on each workspace change |
+| `aerospace` CLI fallback fails | patch: no `SIGCHLD` ignore, so `pclose()` works; plist sets `PATH` to find Homebrew |
+
+Rebuilding changes the binary, and the ad-hoc signed binary then loses its Accessibility grant. Run `tccutil reset Accessibility com.example.swipe`, then do step 4 again.
+
 ## 5. Plugin managers (clone only if the target is absent)
 
 | Repo | Target |
@@ -126,3 +154,4 @@ Use `git clone --depth 1`. For vim-plug, if `${XDG_DATA_HOME:-~/.local/share}/nv
 - `ls -l ~/.zshrc ~/.tmux.conf ~/.claude/CLAUDE.md` shows links into `$DOTFILES`.
 - `tmux source-file ~/.tmux.conf` prints no error.
 - `zsh -ic exit` prints no error.
+- `Darwin`: `aerospace reload-config` prints no error. `pgrep -fl AerospaceSwipe` shows one process. The last line of `/tmp/swipe.err` starts with `Loaded config` or says Accessibility is granted. Ask the user to swipe with 3 fingers.

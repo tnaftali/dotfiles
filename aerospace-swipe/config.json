@@ -1,0 +1,8 @@
+{
+  "haptic": true,
+  "natural_swipe": true,
+  "wrap_around": false,
+  "skip_empty": true,
+  "fingers": 3,
+  "swipe_tolerance": 1
+}
